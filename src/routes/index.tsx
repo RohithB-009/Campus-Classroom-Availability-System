@@ -94,7 +94,10 @@ function LoginPage() {
         </form>
 
         <footer className="pt-8 text-center text-xs text-primary-foreground/70">
-          For campus students • {new Date().getFullYear()}
+          For campus students • {new Date().getFullYear()} ·{" "}
+          <a href="/admin" className="underline underline-offset-2 hover:text-primary-foreground">
+            Admin
+          </a>
         </footer>
       </div>
     </main>
