@@ -14,7 +14,57 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      manual_blocks: {
+        Row: {
+          created_at: string
+          ends_at: string
+          id: string
+          reason: string
+          room_id: string
+          starts_at: string
+        }
+        Insert: {
+          created_at?: string
+          ends_at: string
+          id?: string
+          reason?: string
+          room_id: string
+          starts_at: string
+        }
+        Update: {
+          created_at?: string
+          ends_at?: string
+          id?: string
+          reason?: string
+          room_id?: string
+          starts_at?: string
+        }
+        Relationships: []
+      }
+      slot_mappings: {
+        Row: {
+          created_at: string
+          id: string
+          label: string | null
+          room_id: string
+          slot: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          label?: string | null
+          room_id: string
+          slot: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          label?: string | null
+          room_id?: string
+          slot?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
