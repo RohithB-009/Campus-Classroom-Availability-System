@@ -1,20 +1,25 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import {
-  clearSession,
-  getSession,
-  type SessionUser,
-} from "@/lib/auth";
+import { useQuery } from "@tanstack/react-query";
+import { clearSession, getSession, type SessionUser } from "@/lib/auth";
+import { supabase } from "@/integrations/supabase/client";
 import {
   type Building,
+  buildSchedule,
   floorDistanceLabel,
   formatDuration,
   formatMinutes,
   generateRooms,
   getAvailability,
+  type ManualBlockRow,
   nowMinutes,
   type RoomAvailability,
+  type SlotMappingRow,
 } from "@/lib/rooms";
+import {
+  ACADEMIC_HOURS,
+  currentAcademicHour,
+} from "@/lib/academic-hours";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -33,6 +38,7 @@ function Dashboard() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [building, setBuilding] = useState<Building>("Tech Park 1");
   const [floor, setFloor] = useState(1);
+  const [view, setView] = useState<"available" | "occupied">("available");
   const [nearbyOnly, setNearbyOnly] = useState(true);
   const [now, setNow] = useState(() => nowMinutes());
   const [clock, setClock] = useState(() => new Date());
@@ -55,33 +61,64 @@ function Dashboard() {
     return () => clearInterval(t);
   }, []);
 
+  const { data: mappings = [] } = useQuery({
+    queryKey: ["slot_mappings"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("slot_mappings")
+        .select("id, slot, room_id, label");
+      if (error) throw error;
+      return data as SlotMappingRow[];
+    },
+  });
+
+  const { data: blocks = [] } = useQuery({
+    queryKey: ["manual_blocks"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("manual_blocks")
+        .select("id, room_id, starts_at, ends_at, reason");
+      if (error) throw error;
+      return data as ManualBlockRow[];
+    },
+    refetchInterval: 30_000,
+  });
+
+  const academicHour = currentAcademicHour(now);
+
   const availabilities = useMemo<RoomAvailability[]>(() => {
-    return ALL_ROOMS.filter((r) => r.building === building)
-      .map((r) => getAvailability(r, now))
-      .filter((a) => a.isAvailable && a.freeForMins >= 10);
-  }, [building, now]);
+    return ALL_ROOMS.filter((r) => r.building === building).map((r) => {
+      const sched = buildSchedule(r, mappings, blocks, clock);
+      return getAvailability(r, sched, now);
+    });
+  }, [building, now, mappings, blocks, clock]);
 
   const visible = useMemo(() => {
-    const list = nearbyOnly
-      ? availabilities.filter((a) => Math.abs(a.room.floor - floor) <= 1)
-      : availabilities;
-    return [...list].sort((a, b) => {
+    const filtered = availabilities.filter((a) =>
+      view === "available" ? a.isAvailable : !a.isAvailable,
+    );
+    const scoped = nearbyOnly
+      ? filtered.filter((a) => Math.abs(a.room.floor - floor) <= 1)
+      : filtered;
+    return [...scoped].sort((a, b) => {
       const da = Math.abs(a.room.floor - floor);
       const db = Math.abs(b.room.floor - floor);
       if (da !== db) return da - db;
-      return b.freeForMins - a.freeForMins;
+      if (view === "available") return b.freeForMins - a.freeForMins;
+      return (a.occupiedUntil ?? 0) - (b.occupiedUntil ?? 0);
     });
-  }, [availabilities, floor, nearbyOnly]);
+  }, [availabilities, floor, nearbyOnly, view]);
 
-  const best = visible[0];
+  const availableCount = availabilities.filter((a) => a.isAvailable).length;
+  const occupiedCount = availabilities.length - availableCount;
+  const best = view === "available" ? visible[0] : undefined;
 
   if (!user) return null;
 
   return (
     <main className="min-h-screen bg-background pb-12">
-      {/* Top bar */}
       <header
-        className="rounded-b-[2rem] px-5 pb-8 pt-6 text-primary-foreground shadow-[var(--shadow-md)]"
+        className="rounded-b-[2rem] px-5 pb-6 pt-6 text-primary-foreground shadow-[var(--shadow-md)]"
         style={{ background: "var(--gradient-hero)" }}
       >
         <div className="flex items-center justify-between">
@@ -91,14 +128,11 @@ function Dashboard() {
             </p>
             <h1 className="mt-1 text-2xl font-bold">RoomFinder</h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <div className="text-right">
               <p className="text-xs text-primary-foreground/70">Now</p>
               <p className="text-sm font-semibold tabular-nums">
-                {clock.toLocaleTimeString([], {
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}
+                {clock.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
               </p>
             </div>
             <button
@@ -113,8 +147,20 @@ function Dashboard() {
           </div>
         </div>
 
-        {/* Building selector */}
-        <div className="mt-6 grid grid-cols-2 gap-2 rounded-2xl bg-white/10 p-1 backdrop-blur">
+        <div className="mt-4 rounded-2xl bg-white/10 p-3 backdrop-blur">
+          <p className="text-[11px] uppercase tracking-wider text-primary-foreground/70">
+            Current academic hour
+          </p>
+          {academicHour ? (
+            <p className="mt-0.5 text-sm font-semibold">
+              {academicHour.label} • {formatMinutes(academicHour.start)} – {formatMinutes(academicHour.end)}
+            </p>
+          ) : (
+            <p className="mt-0.5 text-sm font-semibold">Outside class hours</p>
+          )}
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl bg-white/10 p-1 backdrop-blur">
           {(["Tech Park 1", "Tech Park 2"] as Building[]).map((b) => (
             <button
               key={b}
@@ -130,7 +176,6 @@ function Dashboard() {
           ))}
         </div>
 
-        {/* Floor selector */}
         <div className="mt-3">
           <p className="mb-2 text-xs font-medium text-primary-foreground/80">
             Your current floor
@@ -154,56 +199,63 @@ function Dashboard() {
       </header>
 
       <section className="mx-auto max-w-md px-5 pt-6">
-        {/* Stats */}
         <div className="grid grid-cols-3 gap-3">
-          <Stat label="Available" value={availabilities.length.toString()} />
+          <Stat label="Available" value={availableCount} tone="success" />
+          <Stat label="Occupied" value={occupiedCount} tone="destructive" />
           <Stat
-            label="Nearby"
-            value={availabilities
-              .filter((a) => Math.abs(a.room.floor - floor) <= 1)
-              .length.toString()}
+            label="On floor"
+            value={availabilities.filter((a) => a.room.floor === floor && a.isAvailable).length}
           />
-          <Stat label="On floor" value={availabilities.filter((a) => a.room.floor === floor).length.toString()} />
         </div>
 
-        {/* Best match */}
         {best && (
           <article
             className="mt-6 overflow-hidden rounded-3xl p-5 text-primary-foreground shadow-[var(--shadow-lg)]"
             style={{ background: "var(--gradient-primary)" }}
           >
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-foreground/80">
-              <SparkIcon className="h-4 w-4" />
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-white" />
               Best nearby
             </div>
             <div className="mt-2 flex items-end justify-between">
               <div>
-                <p className="text-3xl font-bold tracking-tight">
-                  {best.room.number}
-                </p>
+                <p className="text-3xl font-bold tracking-tight">{best.room.number}</p>
                 <p className="mt-1 text-sm text-primary-foreground/80">
                   Floor {best.room.floor} • {floorDistanceLabel(best.room.floor, floor)}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-xs text-primary-foreground/80">Free for</p>
+                <p className="text-xs text-primary-foreground/80">Available till</p>
                 <p className="text-xl font-bold">
-                  {best.freeUntil === null ? "Rest of day" : formatDuration(best.freeForMins)}
+                  {best.freeUntil === null ? "Rest of day" : formatMinutes(best.freeUntil)}
+                </p>
+                <p className="text-[11px] text-primary-foreground/80">
+                  {best.freeUntil === null ? "" : `~${formatDuration(best.freeForMins)}`}
                 </p>
               </div>
             </div>
-            {best.freeUntil !== null && (
-              <p className="mt-3 text-xs text-primary-foreground/80">
-                Available until {formatMinutes(best.freeUntil)}
-              </p>
-            )}
           </article>
         )}
 
-        {/* Filter toggle */}
-        <div className="mt-6 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-foreground">
-            {nearbyOnly ? "Nearby rooms" : "All available"}
+        <div className="mt-6 grid grid-cols-2 gap-2 rounded-2xl bg-muted p-1">
+          {(["available", "occupied"] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              className={`rounded-xl py-2 text-sm font-semibold transition ${
+                view === v
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground"
+              }`}
+            >
+              {v === "available" ? "Available" : "Occupied"}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-foreground">
+            {nearbyOnly ? `Nearby (F${floor} ±1)` : "All floors"}
           </h2>
           <button
             onClick={() => setNearbyOnly((v) => !v)}
@@ -213,29 +265,46 @@ function Dashboard() {
           </button>
         </div>
 
-        {/* List */}
         <div className="mt-3 space-y-2.5">
           {visible.length === 0 && (
             <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              No empty classrooms right now. Try the other building or remove the nearby filter.
+              No rooms to show. Try the other view or building.
             </div>
           )}
-          {visible.slice(0, 30).map((a) => (
+          {visible.slice(0, 40).map((a) => (
             <RoomCard key={a.room.id} a={a} currentFloor={floor} />
           ))}
         </div>
+
+        <p className="mt-8 text-center text-[11px] text-muted-foreground">
+          Hours: {formatMinutes(ACADEMIC_HOURS[0].start)} – {formatMinutes(ACADEMIC_HOURS[ACADEMIC_HOURS.length - 1].end)}
+        </p>
       </section>
     </main>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone?: "success" | "destructive";
+}) {
+  const toneClass =
+    tone === "success"
+      ? "text-success"
+      : tone === "destructive"
+        ? "text-destructive"
+        : "text-foreground";
   return (
     <div
       className="rounded-2xl border border-border bg-card p-3 text-center shadow-[var(--shadow-sm)]"
       style={{ background: "var(--gradient-card)" }}
     >
-      <p className="text-2xl font-bold tabular-nums text-foreground">{value}</p>
+      <p className={`text-2xl font-bold tabular-nums ${toneClass}`}>{value}</p>
       <p className="mt-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
         {label}
       </p>
@@ -257,7 +326,9 @@ function RoomCard({
         <div
           className={`flex h-12 w-12 flex-col items-center justify-center rounded-xl text-xs font-bold ${
             sameFloor
-              ? "bg-success/15 text-success"
+              ? a.isAvailable
+                ? "bg-success/15 text-success"
+                : "bg-destructive/15 text-destructive"
               : "bg-secondary text-secondary-foreground"
           }`}
         >
@@ -268,31 +339,38 @@ function RoomCard({
           <p className="text-base font-semibold text-foreground">{a.room.number}</p>
           <p className="text-xs text-muted-foreground">
             {floorDistanceLabel(a.room.floor, currentFloor)}
+            {a.reason ? ` • ${a.reason}` : ""}
           </p>
         </div>
       </div>
       <div className="text-right">
-        <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">
-          <span className="h-1.5 w-1.5 rounded-full bg-success" />
-          Free
-        </span>
-        <p className="mt-1 text-sm font-semibold text-foreground">
-          {a.freeUntil === null ? "Rest of day" : formatDuration(a.freeForMins)}
-        </p>
-        {a.freeUntil !== null && (
-          <p className="text-[11px] text-muted-foreground">
-            until {formatMinutes(a.freeUntil)}
-          </p>
+        {a.isAvailable ? (
+          <>
+            <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">
+              <span className="h-1.5 w-1.5 rounded-full bg-success" />
+              Free
+            </span>
+            <p className="mt-1 text-sm font-semibold text-foreground">
+              {a.freeUntil === null ? "Rest of day" : `till ${formatMinutes(a.freeUntil)}`}
+            </p>
+            {a.freeUntil !== null && (
+              <p className="text-[11px] text-muted-foreground">
+                {formatDuration(a.freeForMins)} free
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="inline-flex items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-semibold text-destructive">
+              <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
+              Occupied
+            </span>
+            <p className="mt-1 text-sm font-semibold text-foreground">
+              free at {formatMinutes(a.occupiedUntil ?? 0)}
+            </p>
+          </>
         )}
       </div>
     </article>
-  );
-}
-
-function SparkIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-      <path d="M12 2l1.6 5.2L19 9l-5.4 1.8L12 16l-1.6-5.2L5 9l5.4-1.8L12 2zm6 12l.9 2.6L21 18l-2.1.9L18 22l-.9-2.6L15 18l2.1-1.4L18 14z" />
-    </svg>
   );
 }
