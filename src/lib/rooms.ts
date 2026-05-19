@@ -1,8 +1,12 @@
+import { slotToHours, hoursToTimeRanges, ACADEMIC_HOURS } from "./academic-hours";
+
 export type Building = "Tech Park 1" | "Tech Park 2";
 
 export interface Slot {
   start: number; // minutes from midnight
   end: number;
+  source: "timetable" | "manual";
+  reason?: string;
 }
 
 export interface Room {
@@ -10,49 +14,26 @@ export interface Room {
   building: Building;
   floor: number; // 1..5
   number: string;
-  schedule: Slot[];
+}
+
+export interface SlotMappingRow {
+  id: string;
+  slot: string;
+  room_id: string;
+  label: string | null;
+}
+
+export interface ManualBlockRow {
+  id: string;
+  room_id: string;
+  starts_at: string;
+  ends_at: string;
+  reason: string;
 }
 
 const FLOORS = 5;
 const ROOMS_PER_BUILDING = 75;
 const ROOMS_PER_FLOOR = 15;
-
-// Deterministic PRNG (mulberry32) so schedules don't change every render
-function rng(seed: number) {
-  return function () {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = seed;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function hash(str: string) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-const MORNING: Slot = { start: 8 * 60, end: 12 * 60 + 30 };
-const AFTERNOON: Slot = { start: 12 * 60 + 30, end: 16 * 60 + 50 };
-
-function generateSchedule(seed: number): Slot[] {
-  const r = rng(seed);
-  const roll = r();
-  if (roll < 0.3) return [MORNING, AFTERNOON]; // busy all day
-  if (roll < 0.55) return [MORNING];
-  if (roll < 0.75) return [AFTERNOON];
-  if (roll < 0.88) {
-    // partial morning
-    return [{ start: 9 * 60, end: 10 * 60 + 30 }];
-  }
-  return []; // empty
-}
 
 export function generateRooms(): Room[] {
   const rooms: Room[] = [];
@@ -63,17 +44,13 @@ export function generateRooms(): Room[] {
       const floor = Math.floor(i / ROOMS_PER_FLOOR) + 1;
       const idx = (i % ROOMS_PER_FLOOR) + 1;
       const number = `${prefix}-${floor}${idx.toString().padStart(2, "0")}`;
-      rooms.push({
-        id: number,
-        building,
-        floor,
-        number,
-        schedule: generateSchedule(hash(number)),
-      });
+      rooms.push({ id: number, building, floor, number });
     }
   }
   return rooms;
 }
+
+void FLOORS;
 
 export function nowMinutes(date = new Date()) {
   return date.getHours() * 60 + date.getMinutes();
@@ -97,26 +74,64 @@ export function formatDuration(mins: number) {
 export interface RoomAvailability {
   room: Room;
   isAvailable: boolean;
-  freeUntil: number | null; // minutes; null = free for rest of day
+  freeUntil: number | null; // null = free for rest of day
   freeForMins: number;
-  nextOccupiedSlot?: Slot;
+  occupiedUntil?: number;
+  reason?: string;
 }
 
-const DAY_END = 18 * 60; // treat after 6PM as "free for the day"
+const DAY_END = ACADEMIC_HOURS[ACADEMIC_HOURS.length - 1].end;
 
-export function getAvailability(room: Room, now: number): RoomAvailability {
-  const sorted = [...room.schedule].sort((a, b) => a.start - b.start);
-  const ongoing = sorted.find((s) => now >= s.start && now < s.end);
+/** Build occupancy slots for a room from slot mappings + manual blocks (today). */
+export function buildSchedule(
+  room: Room,
+  mappings: SlotMappingRow[],
+  blocks: ManualBlockRow[],
+  date: Date,
+): Slot[] {
+  const out: Slot[] = [];
+
+  for (const m of mappings.filter((x) => x.room_id === room.id)) {
+    const hours = slotToHours(m.slot);
+    for (const r of hoursToTimeRanges(hours)) {
+      out.push({ ...r, source: "timetable", reason: m.label ?? `Slot ${m.slot}` });
+    }
+  }
+
+  const dayStart = new Date(date);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(date);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  for (const b of blocks.filter((x) => x.room_id === room.id)) {
+    const s = new Date(b.starts_at);
+    const e = new Date(b.ends_at);
+    if (e < dayStart || s > dayEnd) continue;
+    const startMin = s < dayStart ? 0 : s.getHours() * 60 + s.getMinutes();
+    const endMin = e > dayEnd ? 24 * 60 : e.getHours() * 60 + e.getMinutes();
+    out.push({ start: startMin, end: endMin, source: "manual", reason: b.reason });
+  }
+
+  return out.sort((a, b) => a.start - b.start);
+}
+
+export function getAvailability(
+  room: Room,
+  schedule: Slot[],
+  now: number,
+): RoomAvailability {
+  const ongoing = schedule.find((s) => now >= s.start && now < s.end);
   if (ongoing) {
     return {
       room,
       isAvailable: false,
       freeUntil: ongoing.end,
       freeForMins: 0,
-      nextOccupiedSlot: ongoing,
+      occupiedUntil: ongoing.end,
+      reason: ongoing.reason,
     };
   }
-  const next = sorted.find((s) => s.start > now);
+  const next = schedule.find((s) => s.start > now);
   if (!next) {
     return {
       room,
@@ -130,7 +145,6 @@ export function getAvailability(room: Room, now: number): RoomAvailability {
     isAvailable: true,
     freeUntil: next.start,
     freeForMins: next.start - now,
-    nextOccupiedSlot: next,
   };
 }
 
