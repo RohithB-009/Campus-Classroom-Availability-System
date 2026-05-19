@@ -50,7 +50,7 @@ function AdminPage() {
           </p>
         </div>
         <form
-          className="mx-auto mt-6 max-w-md rounded-3xl border border-border bg-card p-6 shadow-[var(--shadow-md)] mx-5"
+          className="mx-5 mt-6 rounded-3xl border border-border bg-card p-6 shadow-[var(--shadow-md)]"
           onSubmit={(e) => {
             e.preventDefault();
             if (signInAdmin(code)) {
