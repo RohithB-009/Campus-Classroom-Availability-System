@@ -107,10 +107,8 @@ export function buildSchedule(
     const s = new Date(b.starts_at);
     const e = new Date(b.ends_at);
     if (e < dayStart || s > dayEnd) continue;
-    const start = Math.max(0, (s.getHours() * 60 + s.getMinutes()) * (s >= dayStart ? 1 : 0));
     const startMin = s < dayStart ? 0 : s.getHours() * 60 + s.getMinutes();
     const endMin = e > dayEnd ? 24 * 60 : e.getHours() * 60 + e.getMinutes();
-    void start;
     out.push({ start: startMin, end: endMin, source: "manual", reason: b.reason });
   }
 
