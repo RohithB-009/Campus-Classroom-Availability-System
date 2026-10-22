@@ -1,234 +1,157 @@
-Campus Classroom Availability System
-Overview
+# Campus Classroom Availability System
 
-Campus Classroom Availability System is a web-based utility application designed to help students quickly find nearby vacant classrooms inside academic buildings.
+## Overview
 
-The system uses timetable slot mappings, academic hour schedules, and room occupancy logic to estimate classroom availability in real time.
+The **Campus Classroom Availability System** is a web-based application that helps students identify potentially vacant classrooms across campus buildings.
 
-This project was inspired by a common issue observed in high-density college campuses where students often struggle to find temporary spaces to sit, study, eat, or wait between classes.
+The system uses academic timetables, time-slot mappings, and room allocation logic to estimate classroom availability and recommend nearby rooms based on floor proximity and availability duration.
 
-Problem Statement
+It aims to reduce the time students spend searching for suitable spaces during breaks, free periods, and gaps between classes.
 
-In large academic campuses with split-batch scheduling systems, classrooms are occupied at different times throughout the day. Students who arrive early, have long breaks, or wait between sessions often spend time searching manually for empty classrooms or sit in crowded areas such as staircases and canteens.
+## Problem Statement
 
-The existing process is:
+Students on large college campuses often struggle to find available classrooms during breaks or while waiting for their next session. Manually searching for vacant rooms can be time-consuming and inconvenient.
 
-inefficient
-time-consuming
-unorganized
+This project addresses the problem by providing a centralized interface for discovering potentially available classrooms using timetable-based occupancy estimation.
 
-This project aims to simplify that experience by helping students identify nearby available classrooms instantly.
+## Features
 
-Features
-Student Features
-View nearby available classrooms
-Automatic current-time detection
-Time-slot based occupancy estimation
-Floor-aware room recommendations
-Available-till timing display
-Nearby room prioritization
-Mobile-friendly interface
-Admin Features
-Add and manage classrooms
-Configure academic slot mappings
-Block classrooms manually
-Override room availability
-Prevent double-booking conflicts
-Manage building and floor data
-Configure optional/free hour slots
-Core Functionality
+### Student Features
+- View nearby potentially available classrooms.
+- Automatically detect the current time.
+- Estimate room availability using academic time slots.
+- Receive floor-aware classroom recommendations.
+- View estimated availability duration.
+- Prioritize rooms on nearby floors.
+- Access a responsive, mobile-friendly interface.
 
-The system works using:
+### Admin Features
+- Add and manage classrooms.
+- Configure academic time slots and timetable mappings.
+- Block classrooms manually.
+- Override estimated room availability.
+- Manage building and floor information.
+- Configure optional and free-hour slots.
+- Help prevent scheduling conflicts.
 
-academic hour schedules
-timetable slot mappings
-room allocation logic
+## Core Functionality
 
-The application:
+The system uses academic schedules, timetable mappings, and room allocation rules to estimate classroom availability.
 
-Detects current academic hour
-Checks mapped room occupancy
-Filters occupied rooms
-Displays nearby likely-available rooms
-Technologies Used
-Frontend
-React.js
-TypeScript
-Tailwind CSS
-Routing & State Management
-TanStack Router
-TanStack Query (React Query)
-Backend / Database
-Supabase
-Development Tools
-Lovable AI
-Visual Studio Code
-Recommendation Logic
+The workflow includes:
 
-The application prioritizes room suggestions using:
+1. Detecting the current academic time slot.
+2. Checking the corresponding timetable and room mappings.
+3. Identifying rooms marked as occupied or blocked.
+4. Filtering potentially available classrooms.
+5. Recommending nearby rooms based on floor proximity and estimated availability duration.
 
-Same floor rooms
-+1 floor / -1 floor rooms
-Nearby floors
-Longer available duration
-Challenges Faced
+**Note:** Availability is estimated from schedule data and administrative updates; it does not necessarily represent verified real-time room occupancy.
 
-One of the major challenges was handling occupancy uncertainty.
+## Technology Stack
 
-Timetable schedules alone do not always guarantee real-time room availability because:
+| Category | Technologies |
+|---|---|
+| Frontend | React.js, TypeScript |
+| Styling | Tailwind CSS |
+| Routing | TanStack Router |
+| Data Fetching | TanStack Query |
+| Backend and Database | Supabase |
+| Development Tools | Visual Studio Code, Lovable AI |
 
-optional hours may remain unused
-classrooms can change dynamically
-seminars/events may block rooms
-faculty may shift sessions
+*List only the technologies actually used in your implementation.*
 
-To address this, the system was designed around:
+## Classroom Recommendation Logic
 
-schedule-based occupancy estimation
-admin-controlled overrides
-dynamic room blocking
-Future Improvements
-Real-time student occupancy reporting
-Campus portal integration
-Live timetable synchronization
-Crowd estimation system
-Smart study-space recommendations
-Indoor navigation support
-Screenshots
+Room recommendations are prioritized using the following factors:
 
-Add application screenshots here.
+- **Same floor:** Prefer rooms on the student's current floor.
+- **Adjacent floors:** Consider rooms one floor above or below.
+- **Nearby floors:** Expand recommendations to other nearby floors.
+- **Availability duration:** Prefer rooms expected to remain available longer.
 
-Installation
-npm install
-npm run dev
-Project Structure
+## Challenges Faced
+
+A key challenge was estimating room availability accurately using timetable data alone.
+
+Actual classroom usage can differ from published schedules because of unused optional periods, room changes, seminars, special events, and faculty scheduling adjustments.
+
+The system addresses these limitations through schedule-based occupancy estimation, manual room blocking, and administrative availability overrides.
+
+## Future Improvements
+
+- Student-submitted occupancy reports.
+- Integration with the college timetable portal.
+- Automatic timetable synchronization.
+- Occupancy and crowd estimation.
+- Personalized study-space recommendations.
+- Indoor navigation to available classrooms.
+
+## Screenshots
+
+Add screenshots of the actual application here to demonstrate the interface, classroom recommendations, and administrative dashboard.
+
+## Installation and Setup
+
+### Prerequisites
+- Node.js and npm.
+- A Supabase project, if required by your configuration.
+
+### Steps
+
+1. Clone the repository:
+
+   ```bash
+   git clone <your-repository-url>
+   ```
+
+2. Navigate to the project directory:
+
+   ```bash
+   cd <your-project-folder>
+   ```
+
+3. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+4. Configure the required environment variables for Supabase, if applicable.
+
+5. Start the development server:
+
+   ```bash
+   npm run dev
+   ```
+
+6. Open the local URL displayed in your terminal.
+
+## Project Structure
+
+```text
 src/
- ├── components/
- ├── routes/
- ├── pages/
- ├── services/
- ├── router.tsx
- └── main.tsx
-Use Case
+├── components/
+├── routes/
+├── pages/
+├── services/
+├── router.tsx
+└── main.tsx
+```
 
-This system is especially useful for:
+*The structure above is illustrative. Update it to match the actual repository.*
 
-day scholars
-students with long breaks
-students waiting between classes
-temporary study space discovery
-Resume Description
+## Use Cases
 
-Developed a classroom availability recommendation system for college campuses using timetable-based occupancy logic, time-slot filtering, and floor-aware room recommendations to help students identify nearby vacant classrooms.
+- Students with long breaks between classes.
+- Day scholars waiting for their next session.
+- Students looking for temporary study spaces.
+- Students seeking nearby classrooms between academic sessions.
 
-License
+## Resume Description
 
-This project is intended for educational and portfolio purposes.
+Developed a classroom availability recommendation system using React.js, TypeScript, and Supabase, featuring timetable-based occupancy estimation, time-slot filtering, floor-aware room recommendations, and administrative scheduling controls.
 
-should i add everythign above ?
+## License
 
-No. Definitely not.
-
-That README I gave is:
-
-full professional version.
-
-Good for:
-
-GitHub repository
-project documentation
-portfolio page
-
-BUT:
-
-terrible for resume.
-
-Your resume should be SHORT and dense.
-
-Most students ruin resumes by dumping huge project descriptions nobody reads.
-
-What You SHOULD Put In Resume
-
-ONLY this much:
-
-Campus Classroom Availability System
-React.js, TypeScript, Tailwind CSS, Supabase
-
-• Developed a web-based classroom availability system to help students identify nearby vacant classrooms using timetable-based occupancy logic.
-• Implemented time-slot filtering, floor-aware room recommendations, and admin-controlled room scheduling.
-• Designed a responsive dashboard for managing room occupancy and schedule conflicts.
-
-THAT is enough.
-
-What To Put In GitHub README
-
-The long version.
-
-Because GitHub is where:
-
-details matter
-architecture matters
-features matter
-
-Resume is just:
-
-hook + proof of competence.
-Resume Rule You MUST Understand
-
-Interviewers spend:
-
-5–15 seconds per project initially.
-
-They do NOT read:
-
-huge paragraphs
-academic essays
-feature dumps
-
-They scan for:
-
-practicality
-tech stack
-engineering thinking
-Best Resume Structure
-Project Name
-Tech Stack
-3 bullet points max
-
-That’s it.
-
-Example FINAL Resume Entry
-Campus Classroom Availability System
-React.js, TypeScript, Tailwind CSS, Supabase
-
-• Built a classroom availability recommendation system to help students locate nearby vacant classrooms between academic sessions.
-• Implemented timetable-based occupancy filtering and floor-priority room suggestions.
-• Developed admin controls for room blocking, slot mapping, and schedule management.
-
-This is clean and professional.
-
-What You SHOULD NOT Add
-
-Do NOT add:
-
-future features
-AI buzzwords
-unnecessary architecture
-“smart intelligent advanced optimization”
-huge explanations
-
-Looks amateurish.
-
-Your GitHub README Can Be Detailed
-
-There:
-
-architecture
-challenges
-future improvements
-
-are all useful.
-
-But resume ≠ README.
-
-Huge difference.
+This project is intended for educational and portfolio purposes. Add a specific open-source license if you intend to distribute the project under one.
